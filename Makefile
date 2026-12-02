@@ -12,7 +12,7 @@ LDFLAGS  := -shared -static -static-libgcc -static-libstdc++
 
 all: $(OUT)
 
-$(OUT): $(SRC) $(CSRC) $(wildcard src/**/*.hpp) $(wildcard src/*.hpp)
+$(OUT): $(SRC) $(CSRC) $(wildcard src/*.hpp src/*/*.hpp vendor/cJSON/cJSON.h)
 	@mkdir -p dist
 	$(CXX) $(CXXFLAGS) $(SRC) $(CSRC) $(LIBS) $(LDFLAGS) -o $(OUT)
 
