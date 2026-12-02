@@ -2,7 +2,6 @@
 #include "util/fs.hpp"
 #include "util/log.hpp"
 #include "cJSON/cJSON.h"
-#include <cstring>
 
 namespace {
 
@@ -17,8 +16,9 @@ void addMap(cJSON *parent, const char *key, const xyl::config::DomainMap &m) {
 // Serialize settings to pretty JSON (used to auto-generate the default file).
 std::string toJson(const xyl::config::Settings &s) {
   cJSON *root = cJSON_CreateObject();
-  cJSON_AddStringToObject(root, "type", xyl::config::modeName(s.type));
+  cJSON_AddBoolToObject(root, "patch_ssl", s.patchSsl);
   cJSON *cs = cJSON_AddObjectToObject(root, "custom_server");
+  cJSON_AddBoolToObject(cs, "enabled", s.customServer.enabled);
   cJSON_AddBoolToObject(cs, "force_http", s.customServer.forceHttp);
   addMap(cs, "account", s.customServer.account);
   addMap(cs, "ws", s.customServer.ws);
@@ -43,23 +43,6 @@ void readMap(cJSON *parent, const char *key, xyl::config::DomainMap &out) {
 
 namespace xyl::config {
 
-Mode parseMode(const char *s) {
-  if (s) {
-    if (strcmp(s, "patch_ssl") == 0)     return Mode::PatchSsl;
-    if (strcmp(s, "custom_server") == 0) return Mode::CustomServer;
-  }
-  return Mode::None;
-}
-
-const char *modeName(Mode m) {
-  switch (m) {
-    case Mode::PatchSsl:     return "patch_ssl";
-    case Mode::CustomServer: return "custom_server";
-    case Mode::None:         break;
-  }
-  return "none";
-}
-
 const Settings &get() { return gSettings; }
 
 bool load(const char *absPath) {
@@ -76,10 +59,13 @@ bool load(const char *absPath) {
   cJSON *root = cJSON_Parse(text.c_str());
   if (!root) { XYLOG("config: parse error in %s (using defaults)", absPath); return true; }
 
-  cJSON *v = cJSON_GetObjectItemCaseSensitive(root, "type");
-  if (v && cJSON_IsString(v)) gSettings.type = parseMode(v->valuestring);
+  cJSON *v;
+  if ((v = cJSON_GetObjectItemCaseSensitive(root, "patch_ssl")) && cJSON_IsBool(v))
+    gSettings.patchSsl = cJSON_IsTrue(v);
 
   if (cJSON *cs = cJSON_GetObjectItemCaseSensitive(root, "custom_server")) {
+    if ((v = cJSON_GetObjectItemCaseSensitive(cs, "enabled")) && cJSON_IsBool(v))
+      gSettings.customServer.enabled = cJSON_IsTrue(v);
     if ((v = cJSON_GetObjectItemCaseSensitive(cs, "force_http")) && cJSON_IsBool(v))
       gSettings.customServer.forceHttp = cJSON_IsTrue(v);
     readMap(cs, "account", gSettings.customServer.account);
@@ -89,7 +75,8 @@ bool load(const char *absPath) {
 
   const auto &cs = gSettings.customServer;
   DomainMap ws = cs.wsResolved();
-  XYLOG("config: loaded %s (type=%s, account=%s->%s, ws=%s->%s)", absPath, modeName(gSettings.type),
+  XYLOG("config: loaded %s (patch_ssl=%d, custom_server=%d (force_http=%d, account=%s->%s, ws=%s->%s))",
+        absPath, gSettings.patchSsl, cs.enabled, cs.forceHttp,
         cs.account.from.c_str(), cs.account.to.c_str(), ws.from.c_str(), ws.to.c_str());
   return true;
 }

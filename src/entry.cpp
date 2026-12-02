@@ -11,20 +11,13 @@ static HMODULE gSelf = nullptr;
 
 extern "C" __declspec(dllexport) HTStatus HTMLAPI HTModOnInit(void *) {
   const std::string cfg = xyl::util::moduleDir(gSelf) + "\\sslpatch.json";
-  xyl::config::load(cfg.c_str()); 
+  xyl::config::load(cfg.c_str());
 
   bool ok = true;
-  switch (xyl::config::get().type) {
-    case xyl::config::Mode::None:
-      XYLOG("type=none; no hooks installed");
-      break;
-    case xyl::config::Mode::PatchSsl:
-      ok = xyl::ssl::init(gSelf);
-      break;
-    case xyl::config::Mode::CustomServer:
-      ok = xyl::net::init(gSelf);
-      break;
-  }
+  if (xyl::config::get().patchSsl) ok = xyl::ssl::init(gSelf) && ok;
+  if (xyl::config::get().customServer.enabled) ok = xyl::net::init(gSelf) && ok;
+  if (!xyl::config::get().patchSsl && !xyl::config::get().customServer.enabled)
+    XYLOG("config: all features off; no hooks installed");
   if (!ok) { XYLOG("hook init failed"); return HT_FAIL; }
   return HT_SUCCESS;
 }

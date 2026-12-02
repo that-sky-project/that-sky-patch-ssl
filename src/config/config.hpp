@@ -1,13 +1,23 @@
-// "type" selects the mode:
-//   "none"          - do nothing.
-//   "patch_ssl"     - bypass ssl_verify_cert_chain.
-//   "custom_server" - redirect account traffic to a custom server (HTTP + WebSocket).
+// sslpatch.json is a flat feature-toggle config: every feature is independent
+// and can be combined freely, e.g. patch SSL *and* redirect to a custom server
+// at the same time:
+//
+//   {
+//     "patch_ssl": true,
+//     "custom_server": {
+//       "enabled":     true,
+//       "force_http":  false,
+//       "account":     { "from": "...", "to": "..." },
+//       "ws":          { "from": "",    "to": "" }
+//     }
+//   }
+//
+// A feature runs iff its top-level key is `true` (and, for `custom_server`,
+// its nested `enabled` is `true`). Anything missing/invalid defaults to off.
 #pragma once
 #include <string>
 
 namespace xyl::config {
-
-enum class Mode { None, PatchSsl, CustomServer };
 
 // when a request's domain equals `from`, it is rewritten to `to` (which may be
 // "host" or "host:port").
@@ -16,8 +26,9 @@ struct DomainMap {
   std::string to;
 };
 
-// Settings for the "custom_server" mode.
+// Settings for the "custom_server" feature.
 struct CustomServer {
+  bool      enabled  = false; // master switch for the whole feature
   bool      forceHttp = false; // downgrade the protocol to http (wss -> plain ws)
   DomainMap account;           // account-server (HTTP) redirect
   DomainMap ws;                // WebSocket redirect; an empty field inherits `account`
@@ -33,13 +44,9 @@ struct CustomServer {
 };
 
 struct Settings {
-  Mode         type = Mode::None;
+  bool         patchSsl = false; // bypass ssl_verify_cert_chain
   CustomServer customServer;
 };
-
-// Parse/format the "type" enum.
-Mode        parseMode(const char *s);
-const char *modeName(Mode m);
 
 // Load settings from the JSON file at `absPath`. If the file is missing (or
 // unparseable) a default config is written there and the built-in defaults are
